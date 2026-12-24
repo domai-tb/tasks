@@ -84,6 +84,9 @@ class TimerControlSet : TaskEditControlFragment() {
             estimated.setTimeDuration(viewModel.estimatedSeconds.value)
             elapsed.setTimeDuration(viewModel.elapsedSeconds.value)
         }
+        viewModel.session.collectAsStateWithLifecycle().value?.let {
+            TimerSessionDialog(it, viewModel)
+        }
         TimerRow(
             started = viewModel.timerStarted.collectAsStateWithLifecycle().value,
             estimated = viewModel.estimatedSeconds.collectAsStateWithLifecycle().value,
@@ -97,7 +100,7 @@ class TimerControlSet : TaskEditControlFragment() {
 
     private suspend fun stopTimer(): Task {
         val model = viewModel.viewState.value.task
-        timerPlugin.stopTimer(model)
+        val session = timerPlugin.stopTimer(model)
         val elapsedTime = DateUtils.formatElapsedTime(model.elapsedSeconds.toLong())
         viewModel.addComment(String.format(
             "%s %s\n%s %s",  // $NON-NLS-1$
@@ -107,6 +110,7 @@ class TimerControlSet : TaskEditControlFragment() {
             elapsedTime
         ),
             null)
+        if (session != null) viewModel.offerSession(session)
         return model
     }
 

@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.annotation.MainThread
 import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.ViewModel
 import com.todoroo.astrid.activity.BeastModePreferences
 import com.todoroo.astrid.activity.TaskEditFragment
@@ -23,6 +24,7 @@ import org.tasks.data.TaskMover
 import com.todoroo.astrid.tags.TagsControlSet
 import com.todoroo.astrid.timers.TimerControlSet
 import com.todoroo.astrid.timers.TimerPlugin
+import com.todoroo.astrid.timers.TimerSession
 import com.todoroo.astrid.ui.ReminderControlSet
 import com.todoroo.astrid.ui.StartDateControlSet
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -201,6 +203,54 @@ class TaskEditViewModel @Inject constructor(
     }
 
     var eventUri = MutableStateFlow(task.calendarURI)
+
+    data class PendingSession(
+        val time: TimerSession,
+        val title: String,
+        val notes: String?,
+        val calendarId: String?,
+        val eventUri: String?,
+        val saving: Boolean = false,
+        val failed: Boolean = false,
+    )
+
+    private val pendingSession = MutableStateFlow<PendingSession?>(null)
+    val session: StateFlow<PendingSession?> = pendingSession
+
+    suspend fun offerSession(time: TimerSession) {
+        val state = viewState.value
+        val uri = eventUri.value
+        val selected = state.calendar?.takeIf { (it.toLongOrNull() ?: 0) > 0 }
+        if (selected == null && uri.isNullOrBlank()) return
+        pendingSession.value = PendingSession(
+            time,
+            state.task.title?.takeIf { it.isNotBlank() } ?: getString(Res.string.no_title),
+            state.task.notes,
+            selected,
+            uri,
+        )
+    }
+
+    suspend fun sessionCalendar(session: PendingSession) = withContext(Dispatchers.IO) {
+        gCalHelper.sessionCalendar(session.calendarId, session.eventUri)
+    }
+
+    fun skipSession() {
+        if (pendingSession.value?.saving == false) pendingSession.value = null
+    }
+
+    fun recordSession(calendarId: String, time: TimerSession) {
+        val current = pendingSession.value ?: return
+        if (current.saving || time.end <= time.start) return
+        pendingSession.value = current.copy(saving = true, failed = false)
+        viewModelScope.launch {
+            val inserted = withContext(Dispatchers.IO) {
+                gCalHelper.insertSession(calendarId, current.title, current.notes, time)
+            }
+            pendingSession.value = if (inserted) null else current.copy(failed = true)
+        }
+    }
+
     val timerStarted = MutableStateFlow(task.timerStart)
     val estimatedSeconds = MutableStateFlow(task.estimatedSeconds)
     val elapsedSeconds = MutableStateFlow(task.elapsedSeconds)

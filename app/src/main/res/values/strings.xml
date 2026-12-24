@@ -104,6 +104,14 @@ File %1$s contained %2$s.\n\n
   <string name="CFC_tag_contains_text">Tag name contains: ?</string>
   <string name="CFC_title_contains_name">Title contains…</string>
   <string name="CFC_title_contains_text">Title contains: ?</string>
+  <string name="timer_add_to_calendar">Add to calendar</string>
+  <string name="timer_skip">Skip</string>
+  <string name="timer_start_time">Start: %s</string>
+  <string name="timer_end_time">End: %s</string>
+  <string name="timer_duration">Duration: %s</string>
+  <string name="timer_invalid_range">End must be after start</string>
+  <string name="timer_calendar_unavailable">Calendar unavailable. Check calendar access and try again.</string>
+  <string name="timer_retry">Retry</string>
   <string name="gcal_TEA_error">Error adding task to calendar!</string>
   <string name="gcal_TEA_showCalendar_label">Open Calendar Event</string>
   <string name="calendar_event_not_found">Calendar event not found</string>
