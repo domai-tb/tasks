@@ -10,9 +10,12 @@ import android.provider.CalendarContract.Events
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.rule.GrantPermissionRule
+import com.todoroo.astrid.timers.TimerSession
 import dagger.hilt.android.testing.HiltAndroidTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -56,6 +59,39 @@ class GCalHelperTest : InjectingTestCase() {
                 Timber.e(e)
             }
         }
+    }
+
+    @Test fun sessionsLeaveTheScheduledEventAlone() = withTZ("UTC") {
+        val id = testCalendarId.toString()
+        val start = DateTime(2024, 12, 20).millis
+        val scheduled = requireNotNull(gcalHelper.createTaskEvent(Task(dueDate = start), id))
+        val before = requireNotNull(queryEvent(scheduled.toString()))
+        assertEquals(id, gcalHelper.sessionCalendar(null, scheduled.toString())?.id)
+        assertFalse(gcalHelper.insertSession(id, "Work", "Notes", TimerSession(start, start)))
+        assertFalse(gcalHelper.insertSession("-1", "Work", "Notes", TimerSession(start, start + 1000)))
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        repeat(2) { index ->
+            val from = start + index * 60_000L
+            assertTrue(gcalHelper.insertSession(id, "Work", "Notes", TimerSession(from, from + 30_000)))
+        }
+        context.contentResolver.query(
+            Events.CONTENT_URI,
+            arrayOf(Events.DTSTART, Events.DTEND, Events.DESCRIPTION, Events.ALL_DAY, Events.RRULE),
+            "${Events.CALENDAR_ID} = ? AND ${Events.TITLE} = ?",
+            arrayOf(id, "Work"),
+            Events.DTSTART,
+        )!!.use {
+            assertEquals(2, it.count)
+            while (it.moveToNext()) {
+                val from = start + it.position * 60_000L
+                assertEquals(from, it.getLong(0))
+                assertEquals(from + 30_000, it.getLong(1))
+                assertEquals("Notes", it.getString(2))
+                assertEquals(0, it.getInt(3))
+                assertTrue(it.isNull(4))
+            }
+        }
+        assertEquals(before, queryEvent(scheduled.toString()))
     }
 
     @Test fun allDayEventInNewYork() = assertAllDayEvent("America/New_York") // UTC-5

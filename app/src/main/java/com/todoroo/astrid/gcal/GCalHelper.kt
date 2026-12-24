@@ -11,12 +11,15 @@ import android.content.Context
 import android.net.Uri
 import android.provider.CalendarContract
 import android.text.format.Time
+import android.provider.CalendarContract.Events
 import androidx.core.net.toUri
+import com.todoroo.astrid.timers.TimerSession
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.tasks.R
 import org.tasks.Strings.isNullOrEmpty
 import org.tasks.calendars.CalendarEventProvider
 import org.tasks.calendars.CalendarHelper
+import org.tasks.calendars.CalendarProvider
 import org.tasks.data.dao.TaskDao
 import org.tasks.data.entity.Task
 import org.tasks.preferences.PermissionChecker
@@ -32,6 +35,7 @@ class GCalHelper @Inject constructor(
     private val taskDao: TaskDao,
     private val preferences: Preferences,
     private val permissionChecker: PermissionChecker,
+    private val calendarProvider: CalendarProvider,
     private val calendarEventProvider: CalendarEventProvider,
 ) : CalendarHelper {
     private val cr: ContentResolver = context.contentResolver
@@ -57,6 +61,37 @@ class GCalHelper @Inject constructor(
             if (calendarUri != null) {
                 t.calendarURI = calendarUri.toString()
             }
+        }
+    }
+
+    fun sessionCalendar(calendarId: String?, eventUri: String?) =
+        calendarProvider.getCalendar(
+            calendarId?.takeIf { it.isNotBlank() }
+                ?: eventUri?.takeIf { it.isNotBlank() }?.let {
+                    calendarEventProvider.getEvent(it.toUri())?.calendarId?.toString()
+                }
+        )
+
+    // A work session has no link back to the scheduled task event.
+    fun insertSession(calendarId: String, title: String?, notes: String?, session: TimerSession): Boolean {
+        if (session.end <= session.start || calendarProvider.getCalendar(calendarId) == null) {
+            return false
+        }
+        val values = ContentValues().apply {
+            put(Events.CALENDAR_ID, calendarId)
+            put(Events.TITLE, title)
+            put(Events.DESCRIPTION, notes)
+            put(Events.DTSTART, session.start)
+            put(Events.DTEND, session.end)
+            put(Events.EVENT_TIMEZONE, TimeZone.getDefault().id)
+            put(Events.ALL_DAY, 0)
+            put(Events.HAS_ALARM, 0)
+        }
+        return try {
+            cr.insert(Events.CONTENT_URI, values) != null
+        } catch (e: Exception) {
+            Timber.e(e)
+            false
         }
     }
 
