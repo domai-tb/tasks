@@ -18,28 +18,29 @@ class TimerPlugin @Inject constructor(
     private val taskDao: TaskDao,
 ) {
     suspend fun startTimer(task: Task) {
-        if (task.timerStart == 0L) {
-            task.timerStart = currentTimeMillis()
-        }
-        save(task)
+        updateTimer(task, true)
     }
 
     suspend fun stopTimer(task: Task): TimerSession? {
-        val session = if (task.timerStart > 0) {
-            val start = task.timerStart
-            val end = currentTimeMillis()
-            task.timerStart = 0L
-            task.elapsedSeconds += ((end - start) / 1000L).toInt()
-            TimerSession(start, end)
-        } else {
-            null
-        }
-        save(task)
-        return session
+        return updateTimer(task, false)
     }
 
-    private suspend fun save(task: Task) {
+    private suspend fun updateTimer(task: Task, start: Boolean): TimerSession? {
+        var session: TimerSession? = null
+        if (start) {
+            if (task.timerStart == 0L) {
+                task.timerStart = currentTimeMillis()
+            }
+        } else {
+            if (task.timerStart > 0) {
+                session = TimerSession(task.timerStart, currentTimeMillis())
+                val newElapsed = ((session.end - session.start) / 1000L).toInt()
+                task.timerStart = 0L
+                task.elapsedSeconds += newElapsed
+            }
+        }
         taskDao.update(task)
         notifier.updateTimerNotification()
+        return session
     }
 }
